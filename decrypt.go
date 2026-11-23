@@ -193,6 +193,9 @@ func (eci encryptedContentInfo) decrypt(key []byte) ([]byte, error) {
 	if len(iv) != block.BlockSize() {
 		return nil, errors.New("pkcs7: encryption algorithm parameters are malformed")
 	}
+	if len(cyphertext) == 0 {
+		return nil, errors.New("pkcs7: empty ciphertext")
+	}
 	if len(cyphertext)%block.BlockSize() != 0 {
 		return nil, errors.New("pkcs7: ciphertext is not a multiple of the block size")
 	}

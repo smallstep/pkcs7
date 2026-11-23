@@ -171,8 +171,8 @@ func TestDecryptPadding(t *testing.T) {
 // reject valid DES/3DES lengths such as 8 and 24. Whether the panic
 // terminates the process depends on the application's panic recovery.
 //
-// Empty ciphertext passes this guard, since 0 is divisible by the block
-// size; unpad rejects it afterwards, so empty-input behavior is unchanged.
+// Empty ciphertext would pass this guard, since 0 is divisible by the block
+// size, so it is rejected by a separate check before decryption.
 // The GCM path needs no equivalent guard: GCM is an AEAD mode whose Open
 // returns an error, rather than panicking, for ciphertext shorter than the
 // authentication tag, and the existing nonce-length validation covers its
@@ -275,6 +275,19 @@ func TestDecryptNonBlockAlignedCiphertext(t *testing.T) {
 									t.Errorf("expected no plaintext, got %x", got)
 								}
 							})
+						}
+					})
+
+					t.Run("empty", func(t *testing.T) {
+						got, err := decrypt(t, newECI([]byte{}))
+						if err == nil {
+							t.Fatalf("expected an error, got plaintext %x", got)
+						}
+						if err.Error() != "pkcs7: empty ciphertext" {
+							t.Errorf("unexpected error: %v", err)
+						}
+						if got != nil {
+							t.Errorf("expected no plaintext, got %x", got)
 						}
 					})
 
