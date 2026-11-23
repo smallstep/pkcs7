@@ -8,6 +8,7 @@ import (
 	"crypto/des"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/subtle"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -192,10 +193,10 @@ func (eci encryptedContentInfo) decrypt(key []byte) ([]byte, error) {
 	if len(iv) != block.BlockSize() {
 		return nil, errors.New("pkcs7: encryption algorithm parameters are malformed")
 	}
-	mode := cipher.NewCBCDecrypter(block, iv)
-	if len(cyphertext)%mode.BlockSize() != 0 {
+	if len(cyphertext)%block.BlockSize() != 0 {
 		return nil, errors.New("pkcs7: ciphertext is not a multiple of the block size")
 	}
+	mode := cipher.NewCBCDecrypter(block, iv)
 	plaintext := make([]byte, len(cyphertext))
 	mode.CryptBlocks(plaintext, cyphertext)
 	if plaintext, err = unpad(plaintext, mode.BlockSize()); err != nil {
@@ -214,16 +215,14 @@ func unpad(data []byte, blocklen int) ([]byte, error) {
 
 	// the last byte is the length of padding
 	padlen := int(data[len(data)-1])
-	if padlen == 0 || padlen > blocklen {
-		return nil, errors.New("pkcs7: invalid padding")
+	valid := subtle.ConstantTimeLessOrEq(1, padlen) & subtle.ConstantTimeLessOrEq(padlen, blocklen)
+	for i := 0; i < blocklen; i++ {
+		pad := subtle.ConstantTimeLessOrEq(i+1, padlen)
+		equal := subtle.ConstantTimeByteEq(data[len(data)-1-i], byte(padlen))
+		valid &= subtle.ConstantTimeSelect(pad, equal, 1)
 	}
-
-	// check padding integrity, all bytes should be the same
-	pad := data[len(data)-padlen:]
-	for _, padbyte := range pad {
-		if padbyte != byte(padlen) {
-			return nil, errors.New("pkcs7: invalid padding")
-		}
+	if valid != 1 {
+		return nil, errors.New("pkcs7: invalid padding")
 	}
 
 	return data[:len(data)-padlen], nil
