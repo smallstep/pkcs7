@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -142,7 +143,8 @@ func TestDecryptPadding(t *testing.T) {
 					got, err = p7.DecryptUsingPSK(key)
 				}
 				if tt.wantErr {
-					if err == nil || err.Error() != "pkcs7: invalid padding" {
+					var decryptErr *DecryptError
+					if !errors.As(err, &decryptErr) || decryptErr.Diagnostic() != "pkcs7: invalid padding" {
 						t.Fatalf("expected invalid padding error, got %v", err)
 					}
 					if got != nil {
