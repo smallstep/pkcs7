@@ -9,6 +9,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/pem"
@@ -1002,4 +1003,45 @@ func TestAzureAttestationSignatureValidation(t *testing.T) {
 	if err != nil {
 		t.Errorf("failed verifying data: %v", err)
 	}
+}
+
+// RFC 5652 §10.2.2 CertificateChoices allows non-X.509 entries (e.g. [1]
+// v1AttrCert) in the SignedData certificate set; they are skipped.
+// https://www.rfc-editor.org/rfc/rfc5652#section-10.2.2
+func TestParseCertificatesSkipsNonX509CertificateChoices(t *testing.T) {
+	cert, err := createTestCertificate(x509.SHA256WithRSA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x509Cert := cert.Certificate.Raw
+
+	// Stand-in for an attribute certificate. It is skipped by tag, so the
+	// content does not matter.
+	attrCert := mustMarshal(t, asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 1, IsCompound: true, Bytes: []byte{0x02, 0x01, 0x00}})
+
+	t.Run("attribute certificate is skipped", func(t *testing.T) {
+		// The attribute certificate sits between two certificates to show
+		// that parsing continues past it.
+		raw, err := marshalCertificateBytes(bytes.Join([][]byte{x509Cert, attrCert, x509Cert}, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		certs, err := raw.Parse()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(certs) != 2 {
+			t.Fatalf("got %d certificates, want 2", len(certs))
+		}
+	})
+
+	t.Run("universal SEQUENCE that is no certificate is rejected", func(t *testing.T) {
+		raw, err := marshalCertificateBytes(bytes.Join([][]byte{x509Cert, {0x30, 0x03, 0x02, 0x01, 0x00}}, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := raw.Parse(); err == nil {
+			t.Fatal("expected error for malformed certificate")
+		}
+	})
 }
