@@ -45,6 +45,8 @@ func (e *DecryptError) GoString() string {
 }
 
 // Diagnostic describes why decryption failed.
+//
+// The (output) of this function may change in the future.
 func (e *DecryptError) Diagnostic() string {
 	return e.reason.Error()
 }
@@ -54,6 +56,11 @@ func (e *DecryptError) Diagnostic() string {
 // Failures that depend on the private key or the encrypted content are
 // returned as a *DecryptError. Errors caused by the message structure or
 // unsupported algorithms are returned as is.
+//
+// When PKCS #1 v1.5 encryption is used, padding errors will result in a
+// random plaintext being returned. Generally, PKCS #1 v1.5 SHOULD NOT be
+// used, as it's deemed dangerous, but support for it is implemented here
+// for legacy use cases.
 func (p7 *PKCS7) Decrypt(cert *x509.Certificate, pkey crypto.PrivateKey) ([]byte, error) {
 	data, ok := p7.raw.(envelopedData)
 	if !ok {
