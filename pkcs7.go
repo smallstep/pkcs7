@@ -267,10 +267,26 @@ func (raw rawCertificates) Parse() ([]*x509.Certificate, error) {
 		return nil, err
 	}
 
-	certificates, err := x509.ParseCertificates(val.Bytes)
+	// The set holds CertificateChoices. Only the untagged choice is an X.509
+	// certificate; the context-specific ones (extended, attribute and other
+	// certificates) are skipped.
+	// https://www.rfc-editor.org/rfc/rfc5652#section-10.2.2
+	var der []byte
+	for rest := val.Bytes; len(rest) > 0; {
+		var choice asn1.RawValue
+		var err error
+		if rest, err = asn1.Unmarshal(rest, &choice); err != nil {
+			return nil, err
+		}
+		if choice.Class != asn1.ClassContextSpecific {
+			der = append(der, choice.FullBytes...)
+		}
+	}
+
+	certificates, err := x509.ParseCertificates(der)
 	if err != nil && err.Error() == "x509: authority key identifier incorrectly marked critical" {
 		if isLegacyX509ParserEnabled() {
-			certificates, err = legacyx509.ParseCertificates(val.Bytes)
+			certificates, err = legacyx509.ParseCertificates(der)
 		}
 	}
 
