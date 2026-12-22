@@ -39,6 +39,29 @@ func TestBer2Der(t *testing.T) {
 	}
 }
 
+func TestBer2Der_ChildExceedsParentLength(t *testing.T) {
+	cases := []struct {
+		name string
+		in   []byte
+	}{
+		{
+			name: "child consumes trailing bytes beyond parent",
+			in:   []byte{0x30, 0x02, 0x04, 0x05, 'A', 'B', 'C', 'D', 'E'},
+		},
+		{
+			name: "nested child steals sibling NULL bytes",
+			in:   []byte{0x30, 0x09, 0x30, 0x02, 0x04, 0x02, 0x05, 0x00, 0x02, 0x01, 0x07},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if out, err := ber2der(tc.in); err == nil {
+				t.Fatalf("ber2der(%x) succeeded with %x, expected error", tc.in, out)
+			}
+		})
+	}
+}
+
 func TestBer2Der_Negatives(t *testing.T) {
 	fixtures := []struct {
 		Input         []byte
