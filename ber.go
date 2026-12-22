@@ -203,10 +203,10 @@ func readObject(ber []byte, offset int) (asn1Object, int, error) {
 		return nil, 0, errors.New("ber2der: invalid negative value found in BER tag length")
 	}
 	// fmt.Printf("--> length        : %d\n", length)
-	contentEnd := offset + length
-	if contentEnd > len(ber) {
+	if length > len(ber)-offset {
 		return nil, 0, errors.New("ber2der: BER tag length is more than available data")
 	}
+	contentEnd := offset + length
 	debugprint("--> content start : %d\n", offset)
 	debugprint("--> content end   : %d\n", contentEnd)
 	debugprint("--> content       : % X\n", ber[offset:contentEnd])
@@ -225,7 +225,11 @@ func readObject(ber []byte, offset int) (asn1Object, int, error) {
 		for (offset < contentEnd) || indefinite {
 			var subObj asn1Object
 			var err error
-			subObj, offset, err = readObject(ber, offset)
+			childBuf := ber
+			if !indefinite {
+				childBuf = ber[:contentEnd]
+			}
+			subObj, offset, err = readObject(childBuf, offset)
 			if err != nil {
 				return nil, 0, err
 			}
